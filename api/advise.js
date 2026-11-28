@@ -1,5 +1,7 @@
 const ALLOWED_ORIGIN = 'https://ido0308-blip.github.io';
-const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+// The fastest model goes first. Measured with scripts/time-models.js on 28.11.2026: flash-lite answered
+// in under a second, while 3.8 often gave no answer within the timeout. Each model has its own daily quota.
+const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'];
 const GEMINI_BUSY_STATUSES = [429, 503];
 const GEMINI_TIMEOUT_MS = 10000;
 const MAX_TEXT_LENGTH = 2000;

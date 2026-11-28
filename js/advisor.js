@@ -81,9 +81,16 @@ function setBusy(busy) {
   if (!busy) input.focus();
 }
 
+// A slow answer (the model falls back to the next one) should not look like a frozen page.
+const SLOW_ANSWER_MS = 6000;
+
 function showTyping() {
   const typing = appendBubble('advisor', 'Checking…');
   typing.classList.add('is-typing');
+  typing.setAttribute('role', 'status');
+  setTimeout(() => {
+    if (typing.isConnected) typing.textContent = 'Still checking. This can take up to half a minute…';
+  }, SLOW_ANSWER_MS);
   return typing;
 }
 
