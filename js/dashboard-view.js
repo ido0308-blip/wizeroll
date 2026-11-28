@@ -1,5 +1,7 @@
 // Owner dashboard rules. Pure functions, tested in tests/dashboard-view.test.js.
 
+import { tagLabels } from './use-case-tags.js';
+
 export const DECISIONS = {
   replacement: 'Replacement',
   credit: 'Credit',
@@ -7,12 +9,6 @@ export const DECISIONS = {
 };
 
 const TYPE_LABELS = { fit_check: 'Fit check', service: 'Service' };
-
-const VERDICT_LABELS = {
-  fit: 'Fits',
-  fit_with_reservation: 'Fits, with a reservation',
-  not_fit: 'Does not fit',
-};
 
 const CONFIDENCE_LABELS = { high: 'High', low: 'Low (a guess)', not_identified: 'Not identified' };
 
@@ -22,8 +18,17 @@ export function typeLabel(request) {
   return TYPE_LABELS[request.request_type] ?? request.request_type;
 }
 
-export function verdictLabel(verdict) {
-  return VERDICT_LABELS[verdict] ?? '—';
+// The topics the advisor found in what the customer wrote.
+export function topicsLabel(tags) {
+  const labels = tagLabels(tags);
+  return labels.length ? labels.join(', ') : 'None found';
+}
+
+// What the customer saw, saved with the request.
+export function shownFeatureLabels(features) {
+  return Array.isArray(features)
+    ? features.map((feature) => feature?.label).filter((label) => typeof label === 'string' && label)
+    : [];
 }
 
 export function confidenceLabel(confidence) {

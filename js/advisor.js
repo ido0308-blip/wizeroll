@@ -1,15 +1,12 @@
 import {
-  buildChecks,
-  decideVerdict,
-  fallbackReply,
-  fillLabel,
-  isPlausible,
-  matchAllowedValue,
-  orderSpecs,
-  parseSimpleAnswer,
-  saysNoneOfThem,
-  withNoDataNotice,
-} from './fit-check.js';
+  NO_MATCH_INTRO,
+  featureAnswer,
+  featuresAsText,
+  orderFeatures,
+  readTags,
+  safeIntro,
+  tagsForModel,
+} from './use-case-tags.js';
 import {
   buildServiceRequest,
   clarifyingQuestion,
@@ -21,7 +18,9 @@ import {
 import { callAdvisor, takeDraft } from './shared.js';
 import { fetchFaults, fetchProductSpecs, saveRequest } from './supabase-client.js';
 
-const GREETING = 'Hi! I can check whether the stool fits your workstation. Tell me in your own words: how high is your desk, how tall are you, how much do you weigh, how many hours a day do you sit, what floor is under the stool, and how do you usually sit?';
+const GREETING = 'Hi! Tell me in your own words about your work: what you do, your desk or work surface, the floor, and how you move around. I\'ll show you the stool\'s features that relate to it, so you can decide for yourself.';
+const FIT_CLARIFY = 'Could you tell me a little more? For example: how high is your work surface, what floor will the stool roll on, and do you move around a lot while you work?';
+const ASK_FIT_EMAIL = 'Would you like this information by email?';
 const SERVICE_GREETING = 'Sorry to hear something is wrong with your stool. Tell me in your own words what happens.';
 const SOLVED_QUESTION = 'Did that solve it?';
 const SOLVED_REPEAT = 'Please tell me: did that solve it, yes or no?';
@@ -36,39 +35,19 @@ const ADVISOR_ERROR = 'Sorry, I couldn\'t process that. Your message is back in 
 const INTENT_QUESTION = 'Is this before you buy, or after you bought the stool?';
 const INTENT_REPEAT = 'I want to send you to the right place. Is this before you buy, or after you bought the stool?';
 
-const QUESTIONS = {
-  desk_height_cm: 'How high is your desk or work surface, in cm?',
-  customer_height_cm: 'How tall are you, in cm?',
-  customer_weight_kg: 'How much do you weigh, in kg?',
-  daily_sitting_hours: 'How many hours a day do you usually sit?',
-  floor_type: 'What type of floor will the stool roll on?',
-  sitting_style: 'How do you usually sit while you work?',
-};
-
-const VERDICT_LABELS = {
-  fit: 'Fits',
-  fit_with_reservation: 'Fits with a reservation',
-  not_fit: 'Does not fit',
-};
-
 const log = document.getElementById('log');
 const form = document.getElementById('composer');
 const input = document.getElementById('message');
 const sendButton = form.querySelector('button');
 
 const conversation = [];
-const values = {};
-const clarifiedFields = new Set();
-const askedFields = new Set();
-const rejectedValues = new Map();
 let specs = [];
 let faults = [];
 let serviceClarified = false;
 let serviceDecision = null;
 let mode = 'loading';
 let hasFirstMessage = false;
-let pendingSpec = null;
-let readUpTo = 0;
+let fitClarified = false;
 
 function scrollToEnd() {
   log.scrollTop = log.scrollHeight;
@@ -168,160 +147,80 @@ function handleIntentAnswer(text) {
   return askForIntent(INTENT_REPEAT);
 }
 
-// Only messages the advisor has not read yet, with the question they answer, so the model
-// never re-reads an earlier answer and overwrites a value already settled.
-function unreadConversationAsText() {
+// Everything the customer wrote so far. The model reads it as data, never as instructions.
+function customerText() {
   return conversation
-    .slice(readUpTo)
-    .map((entry) => `${entry.role === 'customer' ? 'Customer' : 'Advisor'}: ${entry.text}`)
+    .filter((entry) => entry.role === 'customer')
+    .map((entry) => entry.text)
     .join('\n');
 }
 
-// An impossible number, such as a height of 1.7 cm, is asked again instead of judged.
-function acceptValue(spec, value) {
-  if (spec.value_type === 'numeric_range' && !isPlausible(spec.field_key, value)) {
-    if (values[spec.field_key] === undefined) rejectedValues.set(spec.field_key, value);
-    return;
-  }
-  values[spec.field_key] = spec.value_type === 'categorical'
-    ? matchAllowedValue(spec, value) ?? value
-    : value;
-}
-
-function mergeExtracted(extracted) {
-  for (const spec of specs) {
-    if (spec.field_key in extracted) acceptValue(spec, extracted[spec.field_key]);
-  }
-}
-
-function categoryQuestion(spec) {
-  return `I didn't find "${values[spec.field_key]}" in the product data. Which of these is closest: ${spec.allowed_values.join(', ')}? If none of them, just tell me that.`;
-}
-
-// Returns the next single question, or null when every field has a usable value.
-function nextQuestion() {
-  pendingSpec = null;
-  for (const spec of specs) {
-    const value = values[spec.field_key];
-    if (value === undefined) {
-      pendingSpec = spec;
-      const question = QUESTIONS[spec.field_key] ?? `Please tell me about this: ${fillLabel(spec)}`;
-      if (rejectedValues.has(spec.field_key)) {
-        const rejected = rejectedValues.get(spec.field_key);
-        rejectedValues.delete(spec.field_key);
-        askedFields.add(spec.field_key);
-        return `${rejected} doesn't look right for this, so I won't use it. ${question}`;
-      }
-      if (askedFields.has(spec.field_key)) {
-        return `I can't check the fit without this, and I won't guess it. ${question}`;
-      }
-      askedFields.add(spec.field_key);
-      return question;
-    }
-    const unclear = spec.value_type === 'categorical' && matchAllowedValue(spec, value) === null;
-    if (unclear && !clarifiedFields.has(spec.field_key)) {
-      clarifiedFields.add(spec.field_key);
-      pendingSpec = spec;
-      return categoryQuestion(spec);
-    }
-  }
-  return null;
-}
-
-// Free tier quota is small, so a plain answer to the pending question skips the model.
-function answerPendingQuestion(text) {
-  if (!pendingSpec) return false;
-  const key = pendingSpec.field_key;
-  if (clarifiedFields.has(key) && saysNoneOfThem(text)) return true;
-
-  const value = parseSimpleAnswer(pendingSpec, text);
-  if (value === null) return false;
-  acceptValue(pendingSpec, value);
-  return true;
-}
-
-async function continueFitCheck() {
-  readUpTo = conversation.length;
-  const question = nextQuestion();
-  if (question) {
-    say(question);
-    setBusy(false);
-  } else {
-    await giveVerdict();
-  }
-}
-
+// Fit path: the model picks tags, code picks the features, the model writes a short intro.
 async function handleFitMessage() {
   setBusy(true);
-  if (answerPendingQuestion(conversation.at(-1).text)) {
-    await continueFitCheck();
-    return;
-  }
-
   const typing = showTyping();
+  let tags;
   try {
-    const { extracted } = await callAdvisor('extract', {
-      text: unreadConversationAsText(),
-      fields: specs.map((spec) => ({
-        field_key: spec.field_key,
-        label: spec.customer_label_template,
-        value_type: spec.value_type,
-      })),
-    });
-    typing.remove();
-    mergeExtracted(extracted);
-    await continueFitCheck();
+    const result = await callAdvisor('classify_tags', { text: customerText(), tags: tagsForModel() });
+    tags = readTags(result.matched_tags);
   } catch {
     typing.remove();
     restoreLastMessage();
+    return;
   }
+
+  if (tags.length === 0 && !fitClarified) {
+    typing.remove();
+    fitClarified = true;
+    say(FIT_CLARIFY);
+    setBusy(false);
+    return;
+  }
+
+  const answer = featureAnswer(specs, tags);
+  const intro = answer.matched ? await phraseIntro(answer.features) : NO_MATCH_INTRO;
+  typing.remove();
+  showFeatures(answer, intro);
 }
 
-async function phraseVerdict(decision, checks) {
+async function phraseIntro(features) {
   try {
-    const { reply_text: replyText } = await callAdvisor('phrase', { ...decision, checks });
-    return replyText;
+    const { reply_text: replyText } = await callAdvisor('phrase', { text: customerText(), features });
+    return safeIntro(replyText);
   } catch {
-    return fallbackReply(decision, checks);
+    return safeIntro('');
   }
 }
 
-function appendVerdict(decision, replyText) {
-  const spec = specs.find((candidate) => candidate.field_key === decision.verdict_field_key);
+function appendFeatures(intro, features) {
   const bubble = appendBubble('advisor', '');
-  bubble.classList.add('bubble-verdict');
+  bubble.classList.add('bubble-features');
 
-  const badge = document.createElement('strong');
-  badge.className = 'verdict-badge';
-  badge.textContent = VERDICT_LABELS[decision.verdict];
+  const text = document.createElement('p');
+  text.textContent = intro;
 
-  const reply = document.createElement('p');
-  reply.textContent = replyText;
+  const list = document.createElement('ul');
+  list.className = 'feature-list';
+  list.append(...features.map((feature) => {
+    const item = document.createElement('li');
+    item.textContent = feature.label;
+    return item;
+  }));
 
-  const field = document.createElement('p');
-  field.className = 'verdict-field';
-  field.textContent = `Decided by: ${fillLabel(spec)}`;
-
-  bubble.append(badge, reply, field);
+  bubble.append(text, list);
   scrollToEnd();
 }
 
-async function giveVerdict() {
-  const typing = showTyping();
-  const checks = buildChecks(specs, values);
-  const decision = decideVerdict(checks);
-  const replyText = withNoDataNotice(await phraseVerdict(decision, checks), decision, checks);
-  typing.remove();
-
-  addToConversation('advisor', replyText, 'verdict');
-  appendVerdict(decision, replyText);
+function showFeatures(answer, intro) {
+  addToConversation('advisor', featuresAsText(intro, answer.features), 'features');
+  appendFeatures(intro, answer.features);
   mode = 'closed';
   closeComposer();
-  say('Would you like this answer by email?');
-  appendEmailForm(decision);
+  say(ASK_FIT_EMAIL);
+  appendEmailForm(answer);
 }
 
-function appendEmailForm(decision) {
+function appendEmailForm(answer) {
   const template = document.getElementById('email-form-template');
   const emailForm = template.content.firstElementChild.cloneNode(true);
   const error = emailForm.querySelector('.form-error');
@@ -339,14 +238,13 @@ function appendEmailForm(decision) {
         request_type: 'fit_check',
         customer_email: data.get('email').trim(),
         conversation_log: conversation,
-        extracted_fields: values,
-        verdict: decision.verdict,
-        verdict_field_key: decision.verdict_field_key,
+        matched_tags: answer.tags,
+        shown_features: answer.features,
         wants_order: data.get('wants_order') === 'on',
         status: 'recorded',
       });
       emailForm.remove();
-      showNote('Done. Your request is saved. If your address is on the test list, the answer is on its way to your inbox.');
+      showNote('Done. Your request is saved. If your address is on the test list, the information is on its way to your inbox.');
     } catch {
       error.textContent = 'I couldn\'t save your request. Please try again.';
       submit.disabled = false;
@@ -493,7 +391,7 @@ async function start() {
   setBusy(true);
   try {
     const [loadedSpecs, loadedFaults] = await Promise.all([fetchProductSpecs(), fetchFaults()]);
-    specs = orderSpecs(loadedSpecs);
+    specs = orderFeatures(loadedSpecs);
     faults = loadedFaults;
   } catch {
     showNote(LOAD_ERROR);

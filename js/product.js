@@ -1,8 +1,8 @@
-import { fillLabel, orderSpecs } from './fit-check.js';
 import { SPIN_VIEW, VIDEO_URL } from './media-config.js';
 import { spinConfig, videoEmbedUrl } from './media.js';
 import { saveDraft } from './shared.js';
 import { fetchProductSpecs } from './supabase-client.js';
+import { orderFeatures } from './use-case-tags.js';
 
 const specList = document.getElementById('spec-list');
 const specStatus = document.getElementById('spec-status');
@@ -12,10 +12,10 @@ const input = document.getElementById('free-text');
 
 async function showSpecs() {
   try {
-    const specs = orderSpecs(await fetchProductSpecs());
+    const specs = orderFeatures(await fetchProductSpecs());
     specList.replaceChildren(...specs.map((spec) => {
       const item = document.createElement('li');
-      item.textContent = fillLabel(spec);
+      item.textContent = spec.customer_label;
       return item;
     }));
     specStatus.hidden = true;

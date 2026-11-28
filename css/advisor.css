@@ -62,22 +62,22 @@ body {
   color: var(--color-muted);
 }
 
-.bubble-verdict {
+.bubble-features {
   display: grid;
   gap: 8px;
 }
 
-.verdict-badge {
-  justify-self: start;
-  padding: 2px 12px;
-  border: 2px solid var(--color-accent);
-  border-radius: var(--radius-pill);
+.feature-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.verdict-field {
-  color: var(--color-muted);
-  font-size: 13px;
-  font-weight: 700;
+.feature-list li {
+  padding-left: 12px;
+  border-left: 3px solid var(--color-accent);
 }
 
 .choices {

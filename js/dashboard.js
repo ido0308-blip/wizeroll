@@ -8,8 +8,9 @@ import {
   formatDateTime,
   sortNewestFirst,
   statusInfo,
+  shownFeatureLabels,
+  topicsLabel,
   typeLabel,
-  verdictLabel,
 } from './dashboard-view.js';
 
 const loginView = document.getElementById('login-view');
@@ -162,16 +163,15 @@ function block(title, children) {
 }
 
 function fitCheckSection(request) {
-  const extracted = request.extracted_fields && typeof request.extracted_fields === 'object'
-    ? Object.entries(request.extracted_fields).map(([key, value]) => [key, String(value)])
-    : [];
+  const features = shownFeatureLabels(request.shown_features);
   return [
-    block('Verdict', [facts([
-      ['Answer', verdictLabel(request.verdict)],
-      ['Decided by', request.verdict_field_key],
+    block('Advisor answer', [facts([
+      ['Topics', topicsLabel(request.matched_tags)],
       ['Wants to order', request.wants_order ? 'Yes' : 'No'],
     ])]),
-    extracted.length ? block('Details from the customer', [facts(extracted)]) : null,
+    features.length
+      ? block('Features shown', [el('ul', { class: 'feature-list' }, features.map((label) => el('li', { text: label })))])
+      : null,
   ];
 }
 

@@ -168,6 +168,19 @@ main { max-width: 1200px; margin: 0 auto; padding: 24px; }
   border-top: 1px solid var(--color-border);
 }
 
+.feature-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feature-list li {
+  padding-left: 12px;
+  border-left: 3px solid var(--color-accent);
+}
+
 .conversation { display: grid; gap: 8px; }
 
 .message {
