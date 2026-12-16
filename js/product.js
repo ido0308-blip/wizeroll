@@ -76,7 +76,7 @@ function setUpSpinView() {
     toggle.querySelector('.visually-hidden').textContent = showSpin ? 'Show the product photo' : 'Show the 360 degree view';
     if (showSpin && !started) {
       started = true;
-      window.CI360.init(view, { ...config, aspectRatio: '1/1', keys: true, initialIconShown: false, zoomControlsPosition: 'top-right' });
+      window.CI360.init(view, { ...config, aspectRatio: '3/4', keys: true, initialIconShown: false, zoomControlsPosition: 'top-right' });
     }
   });
 }
