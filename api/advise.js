@@ -99,7 +99,14 @@ function readClassifyTagsResult(output, tags) {
 function readFeatureNames(features) {
   if (!Array.isArray(features) || features.length === 0 || features.length > MAX_FEATURES) return null;
   const keys = features.map((feature) => cleanText(feature?.feature_key, MAX_FIELD_TEXT_LENGTH));
-  return keys.every((key) => KEY_PATTERN.test(key)) ? keys.map((key) => key.replace(/_/g, ' ')) : null;
+  return keys.every((key) => KEY_PATTERN.test(key)) ? keys.map(featureName) : null;
+}
+
+// pu_wheels becomes "PU wheels", not "pu wheels": an abbreviation stays in capitals.
+const ABBREVIATIONS = new Set(['pu']);
+
+function featureName(key) {
+  return key.split('_').map((word) => (ABBREVIATIONS.has(word) ? word.toUpperCase() : word)).join(' ');
 }
 
 function buildPhraseRequest(body) {
