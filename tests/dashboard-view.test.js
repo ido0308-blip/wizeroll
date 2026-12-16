@@ -69,3 +69,12 @@ test('requests sort newest first', () => {
   ]);
   assert.deepEqual(sorted.map((r) => r.id), ['b', 'c', 'a']);
 });
+
+test('a failed sign-in says what went wrong', async () => {
+  const { signInErrorText } = await import('../js/dashboard-view.js');
+  assert.match(signInErrorText({ code: 'invalid_credentials' }), /not correct/);
+  assert.match(signInErrorText({ code: 'email_not_confirmed' }), /not confirmed/);
+  assert.match(signInErrorText({ code: 'over_request_rate_limit' }), /Too many/);
+  assert.match(signInErrorText({ message: 'Failed to fetch' }), /Failed to fetch/);
+  assert.match(signInErrorText(undefined), /connection/);
+});

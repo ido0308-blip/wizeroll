@@ -105,3 +105,18 @@ export function conversationEntries(log) {
 export function sortNewestFirst(requests) {
   return [...requests].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 }
+
+// One message per cause, so a wrong password is never confused with an unconfirmed user or a network error.
+export function signInErrorText(failure) {
+  switch (failure?.code) {
+    case 'invalid_credentials':
+      return 'The email or password is not correct. Check the keyboard language and Caps Lock.';
+    case 'email_not_confirmed':
+      return 'This user is not confirmed yet. Confirm it in Supabase, under Authentication, Users.';
+    case 'over_request_rate_limit':
+    case 'over_email_send_rate_limit':
+      return 'Too many attempts. Wait a minute and try again.';
+    default:
+      return failure?.message ? `Sign-in failed: ${failure.message}` : 'Sign-in failed. Check your connection and try again.';
+  }
+}

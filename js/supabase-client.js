@@ -38,7 +38,12 @@ export async function getSession() {
 
 export async function signIn(email, password) {
   const { data, error } = await ownerDb.auth.signInWithPassword({ email, password });
-  if (error) throw new Error(error.message);
+  if (error) {
+    // Keep Supabase's code, so the sign-in form can tell a wrong password from other causes.
+    const failure = new Error(error.message);
+    failure.code = error.code ?? null;
+    throw failure;
+  }
   return data.session;
 }
 

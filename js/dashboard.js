@@ -9,6 +9,7 @@ import {
   sortNewestFirst,
   statusInfo,
   shownFeatureLabels,
+  signInErrorText,
   topicsLabel,
   typeLabel,
 } from './dashboard-view.js';
@@ -72,8 +73,8 @@ loginForm.addEventListener('submit', async (event) => {
     await signIn(email, password);
     loginForm.reset();
     await showBoard();
-  } catch {
-    error.textContent = 'The email or password is not correct.';
+  } catch (failure) {
+    error.textContent = signInErrorText(failure);
   } finally {
     button.disabled = false;
   }
