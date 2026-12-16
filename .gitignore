@@ -3,3 +3,10 @@
 !.env.example
 node_modules
 builds/
+images/360-source/
+
+# Raw photos: full size, from home. Only the processed frames in images/360/ go to the repo.
+images/360-source/
+images/360-shoot*/
+images/Rolling Stool.jpg
+images/Rolling_studio.png
