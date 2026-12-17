@@ -30,7 +30,7 @@ test('rejects empty, foreign and malformed links', () => {
 test('builds the privacy-enhanced embed address', () => {
   assert.equal(
     videoEmbedUrl(`https://youtu.be/${ID}`),
-    `https://www.youtube-nocookie.com/embed/${ID}?autoplay=1&rel=0&playsinline=1`,
+    `https://www.youtube-nocookie.com/embed/${ID}?rel=0&playsinline=1`,
   );
   assert.equal(videoEmbedUrl(''), null);
 });

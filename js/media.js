@@ -25,8 +25,10 @@ export function youTubeId(link) {
 }
 
 // The privacy-enhanced embed address, or null when the link is not a YouTube video.
+// No autoplay: when a browser blocks autoplay with sound, YouTube starts muted.
+// The visitor presses play inside the player, so the sound is always on.
 export function videoEmbedUrl(link) {
   const id = youTubeId(link);
   if (!id) return null;
-  return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1`;
+  return `https://www.youtube-nocookie.com/embed/${id}?rel=0&playsinline=1`;
 }
