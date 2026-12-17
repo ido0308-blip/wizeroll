@@ -13,6 +13,112 @@ const MECHANISM_DEPTH = 2.6;
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// The camera aims this high, so the stool sits below the top panel and above the bottom buttons.
+const BASE_TARGET_Y = 29;
+const ROLL_DISTANCE = 12;
+const ROLL_SECONDS = 4;
+const SWIVEL_SECONDS = 2.4;
+// Exploded view: how far each part lifts, and how far the legs move out, in centimeters.
+const EXPLODE_LIFT = { legs: 3, column: 7, piston: 11, seat: 15 };
+// While apart the camera pulls back by this much, so the taller stool still fits.
+const EXPLODE_ZOOM_OUT = 0.4;
+const EXPLODE_SPREAD = 6;
+
+const PART_LABELS = {
+  seat: 'Faux leather seat, 35.5 cm',
+  lift: 'Gas lift, 50 to 66 cm',
+  base: 'Metal base, 59 cm',
+  wheels: 'PU wheels, hard floors',
+};
+
+function easeInOut(t) {
+  return t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+}
+
+// The smallest signed angle that turns from one heading to another.
+function shortestTurn(from, to) {
+  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
+// Roll, Swivel and Explode. Roll and Swivel wait while the stool is apart.
+function motionButtons(handlers) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'stool-actions';
+  const make = (name, text) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = text;
+    button.dataset.motion = name;
+    wrapper.append(button);
+    return button;
+  };
+  const roll = make('roll', 'Roll');
+  const swivel = make('swivel', 'Swivel');
+  const explode = make('explode', 'Take apart');
+  explode.setAttribute('aria-pressed', 'false');
+
+  const running = new Set();
+  const refresh = () => {
+    const apart = explode.getAttribute('aria-pressed') === 'true';
+    roll.disabled = apart || running.has('roll');
+    swivel.disabled = apart || running.has('swivel');
+    explode.disabled = running.size > 0;
+  };
+
+  roll.addEventListener('click', () => {
+    running.add('roll');
+    refresh();
+    handlers.roll();
+  });
+  swivel.addEventListener('click', () => {
+    running.add('swivel');
+    refresh();
+    handlers.swivel();
+  });
+  explode.addEventListener('click', () => {
+    const on = explode.getAttribute('aria-pressed') !== 'true';
+    explode.setAttribute('aria-pressed', String(on));
+    explode.textContent = on ? 'Put together' : 'Take apart';
+    refresh();
+    handlers.explode(on);
+  });
+
+  return {
+    element: wrapper,
+    done(name) {
+      running.delete(name);
+      refresh();
+    },
+  };
+}
+
+// Labels for the exploded view, placed on screen next to their part.
+function partLabels(container) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'stool-labels';
+  wrapper.setAttribute('aria-hidden', 'true');
+  const items = {};
+  for (const [name, text] of Object.entries(PART_LABELS)) {
+    const label = document.createElement('span');
+    label.className = 'stool-label';
+    label.textContent = text;
+    wrapper.append(label);
+    items[name] = label;
+  }
+  return {
+    element: wrapper,
+    setOpacity(value) {
+      wrapper.style.opacity = String(value);
+      wrapper.hidden = value === 0;
+    },
+    place(name, [x, y]) {
+      const label = items[name];
+      const maxX = container.clientWidth - label.offsetWidth - 6;
+      label.style.transform = `translate(${Math.round(Math.min(x, maxX))}px, ${Math.round(y)}px) translateY(-50%)`;
+    },
+  };
+}
+
 function materials() {
   const grain = leatherGrain();
   return {
@@ -194,18 +300,23 @@ function buildCaster(m) {
   axle.rotation.z = Math.PI / 2;
   wheel.add(axle);
   caster.add(wheel);
+  caster.userData.wheel = wheel;
+  caster.userData.wheelRadius = wheelRadius;
 
   return caster;
 }
 
 // Hub, five chrome legs with casters, and the outer gas cylinder.
+// Returns the parts that move: each leg with its caster, and the gas cylinder.
 function buildBase(m) {
   const base = new THREE.Group();
+  const arms = [];
 
-  base.add(lathe([
+  const hub = lathe([
     [0, HUB_HEIGHT - 3], [3.4, HUB_HEIGHT - 3], [4.6, HUB_HEIGHT - 2], [5, HUB_HEIGHT],
     [4.7, HUB_HEIGHT + 1.8], [3.6, HUB_HEIGHT + 2.6], [2.6, HUB_HEIGHT + 2.8], [0, HUB_HEIGHT + 2.8],
-  ], m.plastic, 64));
+  ], m.plastic, 64);
+  base.add(hub);
 
   const legPath = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, HUB_HEIGHT, 2),
@@ -219,23 +330,25 @@ function buildBase(m) {
 
   for (let i = 0; i < LEG_COUNT; i += 1) {
     const arm = new THREE.Group();
-    arm.rotation.y = (i / LEG_COUNT) * Math.PI * 2;
+    const angle = (i / LEG_COUNT) * Math.PI * 2;
+    arm.rotation.y = angle;
     arm.add(shadowed(new THREE.Mesh(legGeometry, m.chrome)));
     const caster = buildCaster(m);
     caster.position.z = LEG_REACH;
     arm.add(caster);
     base.add(arm);
+    arms.push({ arm, caster, angle });
   }
 
-  const column = cylinder(2.5, OUTER_COLUMN_TOP - HUB_HEIGHT, m.chrome);
-  column.position.y = (OUTER_COLUMN_TOP + HUB_HEIGHT) / 2;
-  base.add(column);
-
+  const column = new THREE.Group();
+  const tube = cylinder(2.5, OUTER_COLUMN_TOP - HUB_HEIGHT, m.chrome);
+  tube.position.y = (OUTER_COLUMN_TOP + HUB_HEIGHT) / 2;
   const ring = cylinder(2.75, 1, m.plastic);
   ring.position.y = OUTER_COLUMN_TOP;
-  base.add(ring);
+  column.add(tube, ring);
+  base.add(column);
 
-  return base;
+  return { group: base, hub, arms, column };
 }
 
 // A soft dark patch under the stool, so it sits on the floor.
@@ -310,25 +423,27 @@ export function mountStool(container) {
   scene.add(key);
   scene.add(new THREE.HemisphereLight(0xffffff, 0xd8d4cc, 0.5));
 
+  // stool moves when it rolls; upper (seat and piston) turns when it swivels.
   const m = materials();
   const stool = new THREE.Group();
   const base = buildBase(m);
+  const upper = new THREE.Group();
   const seat = buildSeat(m);
   const piston = cylinder(1.5, 1, m.chrome);
-  stool.add(base, seat, piston);
+  upper.add(seat, piston);
+  stool.add(base.group, upper, contactShadow());
   scene.add(stool);
 
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.11 }));
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
-  scene.add(floor, contactShadow());
+  scene.add(floor);
 
   const camera = new THREE.PerspectiveCamera(30, 3 / 4, 1, 1000);
-  camera.position.set(80, 64, 165);
+  camera.position.set(88, 74, 182);
 
-  // Aimed a little below the middle of the stool, so it clears the buttons at the bottom of the frame.
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(0, 25, 0);
+  controls.target.set(0, BASE_TARGET_Y, 0);
   controls.enableDamping = true;
   controls.enablePan = false;
   controls.minDistance = 80;
@@ -357,20 +472,140 @@ export function mountStool(container) {
     targetHeight = demo.shift();
   }
 
+  // How far apart the parts are: 0 assembled, 1 fully exploded.
+  let explode = 0;
+  let explodeTarget = 0;
+
   function placeSeat(value) {
     const underside = value - SEAT_THICKNESS;
-    seat.position.y = underside;
+    seat.position.y = underside + EXPLODE_LIFT.seat * explode;
     const pistonBottom = OUTER_COLUMN_TOP - 1;
     const pistonTop = underside - MECHANISM_DEPTH + 0.2;
     piston.scale.y = pistonTop - pistonBottom;
-    piston.position.y = (pistonTop + pistonBottom) / 2;
+    piston.position.y = (pistonTop + pistonBottom) / 2 + EXPLODE_LIFT.piston * explode;
     height.show(Math.round(value));
   }
 
-  controls.addEventListener('start', () => {
+  // Exploded view: the casters stay on the floor and every part above them lifts a little more.
+  function placeParts() {
+    base.column.position.y = EXPLODE_LIFT.column * explode;
+    base.hub.position.y = EXPLODE_LIFT.legs * explode;
+    for (const { arm, caster, angle } of base.arms) {
+      const out = EXPLODE_SPREAD * explode;
+      arm.position.set(Math.sin(angle) * out, EXPLODE_LIFT.legs * explode, Math.cos(angle) * out);
+      caster.position.y = -EXPLODE_LIFT.legs * explode;
+    }
+    // Pull back in proportion, so a zoom the visitor chose is kept.
+    const offset = camera.position.clone().sub(controls.target);
+    offset.multiplyScalar((1 + EXPLODE_ZOOM_OUT * explode) / zoomedOut);
+    zoomedOut = 1 + EXPLODE_ZOOM_OUT * explode;
+    controls.target.y = BASE_TARGET_Y + 12 * explode;
+    camera.position.copy(controls.target).add(offset);
+    placeSeat(shownHeight);
+  }
+  let zoomedOut = 1;
+
+  function stopIntro() {
     controls.autoRotate = false;
     hint.classList.add('is-gone');
+  }
+  controls.addEventListener('start', stopIntro);
+
+  // Swivel: the seat and column turn a full circle on the base.
+  let swivel = null;
+  // Roll: the stool rolls right, back past the start, and home again. The casters turn to follow.
+  let roll = null;
+
+  const labels = partLabels(container);
+  const actions = motionButtons({
+    roll() {
+      stopIntro();
+      roll = { time: 0 };
+    },
+    swivel() {
+      stopIntro();
+      swivel = { time: 0 };
+    },
+    explode(on) {
+      stopIntro();
+      explodeTarget = on ? 1 : 0;
+    },
   });
+
+  function updateSwivel(delta) {
+    if (!swivel) return;
+    swivel.time += delta;
+    const progress = Math.min(1, swivel.time / SWIVEL_SECONDS);
+    upper.rotation.y = easeInOut(progress) * Math.PI * 2;
+    if (progress === 1) {
+      upper.rotation.y = 0;
+      swivel = null;
+      actions.done('swivel');
+    }
+  }
+
+  function updateRoll(delta) {
+    if (!roll) return;
+    roll.time += delta;
+    const progress = Math.min(1, roll.time / ROLL_SECONDS);
+    const x = progress === 1 ? 0 : ROLL_DISTANCE * Math.sin(progress * Math.PI * 2);
+    const moved = x - stool.position.x;
+    stool.position.x = x;
+    if (Math.abs(moved) > 1e-4) {
+      const heading = moved > 0 ? Math.PI / 2 : -Math.PI / 2;
+      for (const { caster, angle } of base.arms) {
+        const wanted = heading - stool.rotation.y - angle;
+        caster.rotation.y += shortestTurn(caster.rotation.y, wanted) * Math.min(1, delta * 7);
+        const { wheel, wheelRadius } = caster.userData;
+        wheel.rotation.x += Math.abs(moved) / wheelRadius;
+      }
+    }
+    if (progress === 1) {
+      roll = null;
+      actions.done('roll');
+    }
+  }
+
+  function updateExplode(delta) {
+    if (Math.abs(explodeTarget - explode) < 0.001) {
+      if (explode !== explodeTarget) {
+        explode = explodeTarget;
+        placeParts();
+      }
+      return;
+    }
+    explode += (explodeTarget - explode) * Math.min(1, delta * 3.5);
+    placeParts();
+  }
+
+  const right = new THREE.Vector3();
+  const point = new THREE.Vector3();
+  function updateLabels() {
+    const visible = Math.max(0, Math.min(1, (explode - 0.55) / 0.4));
+    labels.setOpacity(visible);
+    if (!visible) return;
+    right.setFromMatrixColumn(camera.matrixWorld, 0);
+    const toScreen = (object, local, reach) => {
+      object.localToWorld(point.copy(local));
+      point.addScaledVector(right, reach).project(camera);
+      return [(point.x + 1) / 2 * container.clientWidth, (1 - point.y) / 2 * container.clientHeight];
+    };
+    labels.place('seat', toScreen(seat, new THREE.Vector3(0, SEAT_THICKNESS / 2, 0), SEAT_DIAMETER / 2 + 1));
+    labels.place('lift', toScreen(base.column, new THREE.Vector3(0, (OUTER_COLUMN_TOP + HUB_HEIGHT) / 2, 0), 3.5));
+    labels.place('base', toScreen(base.hub, new THREE.Vector3(0, HUB_HEIGHT, 0), 6));
+    // The wheel label points at whichever wheel is nearest the camera.
+    let nearest = null;
+    let nearestDistance = Infinity;
+    for (const { caster } of base.arms) {
+      caster.userData.wheel.getWorldPosition(point);
+      const distance = point.distanceTo(camera.position);
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearest = caster.userData.wheel;
+      }
+    }
+    labels.place('wheels', toScreen(nearest, new THREE.Vector3(0, 4, 0), 4));
+  }
 
   // Arrow keys turn the stool for keyboard users.
   container.tabIndex = 0;
@@ -383,7 +618,11 @@ export function mountStool(container) {
     stool.rotation.y += step;
   });
 
-  container.replaceChildren(renderer.domElement, height.element, hint);
+  // One panel at the top: the height slider, and the motion buttons under it.
+  const panel = document.createElement('div');
+  panel.className = 'stool-panel';
+  panel.append(height.element, actions.element);
+  container.replaceChildren(renderer.domElement, labels.element, panel, hint);
   placeSeat(shownHeight);
 
   function resize() {
@@ -407,7 +646,11 @@ export function mountStool(container) {
       placeSeat(shownHeight);
       if (demo.length) targetHeight = demo.shift();
     }
+    updateExplode(delta);
+    updateSwivel(delta);
+    updateRoll(delta);
     controls.update(delta);
+    updateLabels();
     renderer.render(scene, camera);
   }
 
