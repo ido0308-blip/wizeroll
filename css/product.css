@@ -47,11 +47,68 @@ body {
 
 .product-media [hidden] { display: none; }
 
+/* The 3D view: same frame as the photo, on a studio-grey backdrop like the photo's. */
 .spin-view {
+  position: relative;
+  aspect-ratio: 3 / 4;
   overflow: hidden;
   border-radius: var(--radius-small);
-  background: var(--color-surface);
+  background: linear-gradient(#EEECE8, #DAD7D1);
 }
+
+.spin-view canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.spin-view canvas:active { cursor: grabbing; }
+
+.spin-status {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-muted);
+}
+
+.stool-height {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: grid;
+  gap: 4px;
+  padding: 8px 14px 6px;
+  border-radius: var(--radius-small);
+  background: rgb(255 255 255 / 0.85);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.stool-height output { font-weight: 400; }
+
+.stool-height input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--color-ink);
+}
+
+.stool-hint {
+  position: absolute;
+  bottom: 74px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: var(--color-muted);
+  font-size: 13px;
+  pointer-events: none;
+  transition: opacity 0.4s;
+}
+
+.stool-hint.is-gone { opacity: 0; }
 
 .media-badge,
 .media-pill {

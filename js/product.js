@@ -1,5 +1,5 @@
-import { SPIN_VIEW, VIDEO_URL } from './media-config.js';
-import { spinConfig, videoEmbedUrl } from './media.js';
+import { VIDEO_URL } from './media-config.js';
+import { videoEmbedUrl } from './media.js';
 import { saveDraft } from './shared.js';
 import { fetchProductSpecs } from './supabase-client.js';
 import { orderFeatures } from './use-case-tags.js';
@@ -59,24 +59,42 @@ function setUpVideo() {
   });
 }
 
+function webGlAvailable() {
+  try {
+    const canvas = document.createElement('canvas');
+    return Boolean(canvas.getContext('webgl2') || canvas.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
+
+// The 360 view is a 3D model. Three.js loads only when the visitor opens it.
 function setUpSpinView() {
-  const config = spinConfig(SPIN_VIEW);
-  if (!config || !window.CI360) return;
+  if (!webGlAvailable()) return;
   const toggle = document.getElementById('spin-toggle');
   const view = document.getElementById('spin-view');
   const photo = document.querySelector('.product-image');
   let started = false;
 
   toggle.hidden = false;
-  toggle.addEventListener('click', () => {
+  toggle.addEventListener('click', async () => {
     const showSpin = view.hidden;
     view.hidden = !showSpin;
     photo.hidden = showSpin;
     toggle.setAttribute('aria-pressed', String(showSpin));
     toggle.querySelector('.visually-hidden').textContent = showSpin ? 'Show the product photo' : 'Show the 360 degree view';
-    if (showSpin && !started) {
-      started = true;
-      window.CI360.init(view, { ...config, aspectRatio: '3/4', keys: true, initialIconShown: false, zoomControlsPosition: 'top-right' });
+    if (!showSpin || started) return;
+    started = true;
+    const status = document.createElement('p');
+    status.className = 'spin-status';
+    status.setAttribute('role', 'status');
+    status.textContent = 'Loading the 3D view…';
+    view.replaceChildren(status);
+    try {
+      const { mountStool } = await import('./stool-3d.js');
+      mountStool(view);
+    } catch {
+      status.textContent = 'The 3D view is not available right now.';
     }
   });
 }

@@ -1,4 +1,4 @@
-// Pure helpers for the product page media: the brand video and the 360 view.
+// Pure helpers for the product page brand video.
 
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
 const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtube-nocookie.com', 'www.youtube-nocookie.com']);
@@ -29,18 +29,4 @@ export function videoEmbedUrl(link) {
   const id = youTubeId(link);
   if (!id) return null;
   return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1`;
-}
-
-// The 360 view config, or null when it is incomplete.
-export function spinConfig(view) {
-  const amount = Number(view?.amount);
-  const folder = String(view?.folder ?? '');
-  const filename = String(view?.filename ?? '');
-  if (!Number.isInteger(amount) || amount < 2) return null;
-  if (!folder || !filename.includes('{index}')) return null;
-  return {
-    folder: folder.endsWith('/') ? folder : `${folder}/`,
-    filenameX: filename,
-    amountX: amount,
-  };
 }

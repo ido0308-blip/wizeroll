@@ -22,7 +22,7 @@
         <img id="product-image" src="images/product.jpg" alt="The WIZEROLL rolling stool">
         <span class="product-image-placeholder">PRODUCT IMAGE COMING SOON</span>
       </div>
-      <div id="spin-view" class="spin-view" hidden aria-label="360 degree view of the stool. Drag to turn it."></div>
+      <div id="spin-view" class="spin-view" hidden aria-label="3D view of the stool. Drag or use the arrow keys to turn it, and the slider to change the seat height."></div>
       <button id="spin-toggle" class="media-badge spin-toggle" type="button" aria-pressed="false" hidden>
         <span aria-hidden="true">360°</span>
         <span class="visually-hidden">Show the 360 degree view</span>
@@ -66,7 +66,14 @@
   </form>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/js-cloudimage-360-view@4.9.5/dist/js-cloudimage-360-view.min.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
   <script type="module" src="js/product.js"></script>
 </body>
 </html>

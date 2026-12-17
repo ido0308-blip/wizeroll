@@ -2,7 +2,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { spinConfig, videoEmbedUrl, youTubeId } from '../js/media.js';
+import { videoEmbedUrl, youTubeId } from '../js/media.js';
+import { SEAT_HEIGHT, clampSeatHeight } from '../js/stool-dimensions.js';
 
 const ID = 'dQw4w9WgXcQ';
 
@@ -34,18 +35,11 @@ test('builds the privacy-enhanced embed address', () => {
   assert.equal(videoEmbedUrl(''), null);
 });
 
-test('accepts a complete 360 config and adds the trailing slash', () => {
-  assert.deepEqual(spinConfig({ folder: 'images/360', filename: 'frame-{index}.svg', amount: 24 }), {
-    folder: 'images/360/',
-    filenameX: 'frame-{index}.svg',
-    amountX: 24,
-  });
-});
-
-test('rejects an incomplete 360 config', () => {
-  assert.equal(spinConfig(null), null);
-  assert.equal(spinConfig({ folder: 'images/360/', filename: 'frame.svg', amount: 24 }), null);
-  assert.equal(spinConfig({ folder: 'images/360/', filename: 'frame-{index}.svg', amount: 1 }), null);
-  assert.equal(spinConfig({ folder: '', filename: 'frame-{index}.svg', amount: 24 }), null);
-  assert.equal(spinConfig({ folder: 'images/360/', filename: 'frame-{index}.svg', amount: 'many' }), null);
+test('keeps the 3D seat height inside the real range', () => {
+  assert.equal(clampSeatHeight(58), 58);
+  assert.equal(clampSeatHeight('61.6'), 62);
+  assert.equal(clampSeatHeight(40), SEAT_HEIGHT.min);
+  assert.equal(clampSeatHeight(90), SEAT_HEIGHT.max);
+  assert.equal(clampSeatHeight(''), SEAT_HEIGHT.start);
+  assert.equal(clampSeatHeight('high'), SEAT_HEIGHT.start);
 });
